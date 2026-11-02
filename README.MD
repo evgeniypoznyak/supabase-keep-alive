@@ -134,3 +134,16 @@ A successful check requires HTTP 200 and exactly `[{"id":1}]`. Redirects, empty
 results, HTML and other JSON fail. The request bypasses caches, and the runner
 does not log response bodies for database probes. The existing daily workflow
 reads this target from `index.js`; its schedule is unchanged.
+
+## Zombie Night creators
+
+Project `pdozuflushljwrlwpemn` (Creators) is checked through the existing
+read-only `zn_resolve_link` RPC, using its public browser key. The GET query
+uses `p_code=keep-alive`: creator codes cannot contain hyphens, so the function
+reads the partner table and returns JSON `null` without matching a creator.
+No clicks, referrals, invitations, or purchases are written.
+
+Success requires HTTP 200 and a parsed JSON `null`. Empty or malformed bodies,
+HTML, other JSON values, redirects and error responses fail without printing
+response bodies. No migration or private GitHub secret is required. SnapChange
+and Creators both run on the existing daily schedule at 00:00 UTC.

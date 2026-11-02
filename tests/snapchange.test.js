@@ -30,6 +30,6 @@ for(const [name,body,status] of [['HTML','<html>ok</html>',200],['empty',[],200]
  });
 }
 test('SnapChange failure fails the full workflow while other targets are healthy',async()=>{
- const h=harness(async url=>url.includes('yomqhnktzlovtholeqgp.supabase.co')?Response.json([]):url.includes('radar.softery.io')?Response.json({ok:true,service:'radar',database:'up'}):new Response('ok'));
+ const h=harness(async url=>url.includes('pdozuflushljwrlwpemn.supabase.co')?Response.json(null):url.includes('yomqhnktzlovtholeqgp.supabase.co')?Response.json([]):url.includes('radar.softery.io')?Response.json({ok:true,service:'radar',database:'up'}):new Response('ok'));
  await h.keepAlive();assert.equal(h.process.exitCode,1);assert.equal(h.errors.length,1);
 });

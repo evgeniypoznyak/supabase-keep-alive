@@ -37,6 +37,13 @@ const HTTP_TARGETS = [
     headers: { apikey: 'sb_publishable_BdTKC9Cx9OSvHmFfQ9BeDQ_ASA-XcnS' },
     expectedRows: [{ id: 1 }],
   },
+  {
+    // Zombie Night creators. This read-only RPC queries the partner table.
+    // Hyphens are forbidden in creator codes, so this always returns null.
+    url: 'https://pdozuflushljwrlwpemn.supabase.co/rest/v1/rpc/zn_resolve_link?p_code=keep-alive',
+    headers: { apikey: 'sb_publishable_3yW3PClqotGlm-IfSdJdLg_sG1hMykY' },
+    expectedNull: true,
+  },
 ];
 
 // Dropped 2026-09-10: oydwzeanlzbmsfzyogia was the first Supabase project
@@ -60,8 +67,8 @@ function fail(message) {
 }
 
 async function pingHttp(target) {
-  const { url, expectedHealth, expectedRows, headers = {} } = typeof target === 'string' ? { url: target } : target;
-  const databaseProbe = Boolean(expectedHealth || expectedRows);
+  const { url, expectedHealth, expectedRows, expectedNull = false, headers = {} } = typeof target === 'string' ? { url: target } : target;
+  const databaseProbe = Boolean(expectedHealth || expectedRows || expectedNull);
   try {
     const response = await fetch(url, {
       redirect: databaseProbe ? 'error' : 'follow',
@@ -81,8 +88,8 @@ async function pingHttp(target) {
         fail(`${url}: expected HTTP 200 database health response, got ${response.status}`);
         return;
       }
-      const health = await response.json().catch(() => null);
-      const valid = expectedRows
+      const health = await response.json().catch(() => undefined);
+      const valid = expectedNull ? health === null : expectedRows
         ? Array.isArray(health) && health.length === expectedRows.length
           && expectedRows.every((expected, index) => {
             const row = health[index];
