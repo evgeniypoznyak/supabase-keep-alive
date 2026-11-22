@@ -1,6 +1,6 @@
-// Free Supabase projects are paused after seven days without activity, and a
-// paused project is a dead product until somebody notices. This runs once a
-// day from GitHub Actions and touches everything that must not fall asleep.
+// Free Supabase projects can pause after seven days of low database activity.
+// This runs every six hours from GitHub Actions. Keep-alive reduces the risk
+// of inactivity pausing but does not guarantee a free-plan exemption.
 //
 // Two kinds of check, because they fail for different reasons:
 //

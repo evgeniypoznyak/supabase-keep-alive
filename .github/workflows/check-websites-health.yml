@@ -2,9 +2,8 @@ name: Keep Supabase Active
 
 on:
   schedule:
-    # Daily is plenty against a seven day pause timer, and it leaves six days
-    # of slack if one run fails.
-    - cron: '0 0 * * *'
+    # Several database reads per day; avoid the congested top of the hour.
+    - cron: '37 1,7,13,19 * * *'
   workflow_dispatch:
 
 jobs:
