@@ -57,7 +57,6 @@ const PG_TARGETS = [
 ];
 
 const HTTP_TIMEOUT_MS = 20_000;
-const PG_TIMEOUT_MS = 15_000;
 
 const failures = [];
 
@@ -132,32 +131,11 @@ async function pingPostgres({ name, env }) {
     return;
   }
 
-  let Client;
   try {
-    ({ Client } = require('pg'));
+    await require('./faxgo').checkFaxGo(connectionString);
+    console.log(`✅ ${name} postgres: keepalive SELECT 1 OK`);
   } catch {
-    fail(`${name} postgres: the pg package is missing, run npm install`);
-    return;
-  }
-
-  const client = new Client({
-    connectionString,
-    // The pooler presents a certificate Node does not carry a root for. The
-    // connection is still encrypted; there is no secret in `select 1` either
-    // way, and the point of the call is that it happened at all.
-    ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: PG_TIMEOUT_MS,
-    statement_timeout: PG_TIMEOUT_MS,
-  });
-
-  try {
-    await client.connect();
-    await client.query('select 1');
-    console.log(`✅ ${name} postgres: reachable`);
-  } catch (error) {
-    fail(`${name} postgres: ${error.message}`);
-  } finally {
-    await client.end().catch(() => {});
+    fail(`${name} postgres: probe failed`);
   }
 }
 

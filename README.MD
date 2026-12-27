@@ -1,10 +1,15 @@
 # Supabase Keep-Alive
 
-Ubuntu Desktop runs two scripts every six hours on separate persistent
-systemd timers. `node index.js --public-only` checks the public endpoints,
-including FaxGo's health endpoint. It skips the backup Postgres connection,
-so the desktop doesn't need a database password. `node snapchange.js` checks
-SnapChange's database and Auth settings.
+Ubuntu Desktop runs each of these scripts every six hours on its own
+persistent systemd timer.
+
+- `node index.js --public-only` checks public endpoints, including FaxGo's
+  health endpoint. This service never gets the Postgres password.
+- `node snapchange.js` checks SnapChange's database and Auth settings.
+- `node faxgo.js` checks FaxGo's Postgres connection independently, even
+  if the public endpoint fails.
+
+A separate Chrome job outside this repo checks the websites once a day.
 
 Both GitHub Actions workflows run only when you start them manually. For
 the full check, including the direct FaxGo Postgres query, open **Actions**,
@@ -24,8 +29,7 @@ desktop and check the service logs.
 
 On 2026-09-10, FaxGo's Supabase gateway returned `402 Payment Required`
 for every request after the organisation hit its egress quota. The direct
-Postgres query still worked. That's why the manual workflow checks both
-paths.
+Postgres query still worked. That's why FaxGo has a separate database check.
 
 A website can return HTTP 200 without touching the database. The FaxGo and
 Muse Edge Functions read the database before they report success. The
@@ -45,18 +49,21 @@ const HTTP_TARGETS = [
 ];
 ```
 
-For Postgres, put the environment variable name in `PG_TARGETS`. Keep the
-connection string out of the repository.
+## FaxGo Postgres
 
-```javascript
-const PG_TARGETS = [
-  { name: 'FaxGo', env: 'FAXGO_DB_URL' },
-];
-```
+Ubuntu stores `FAXGO_DB_URL` as an encrypted systemd credential. Only the
+FaxGo service gets the decrypted connection string, which it reads from
+`$CREDENTIALS_DIRECTORY/FAXGO_DB_URL`. The full manual GitHub workflow
+uses the same limited `keepalive` login through the `FAXGO_DB_URL` Actions
+secret. Keep the connection string out of this repo.
 
-Save the connection string as a GitHub Actions secret with the same name
-and pass it to the script in `.github/workflows/check-websites-health.yml`.
-Use a dedicated role with just enough access to run `select 1`.
+Both checks verify the pooler's TLS certificate and hostname. The query
+must return `1` for `SELECT 1` and `keepalive` for `current_user`.
+
+The bundled [Supabase root certificate](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt)
+expires on 2031-04-26. Before then, check which CA Supabase uses and update
+`prod-ca-2021.crt` in this repo and on Ubuntu. Test the direct connection
+on both Ubuntu and GitHub before the old certificate expires.
 
 ## Failure handling
 
