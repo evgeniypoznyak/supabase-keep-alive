@@ -1,5 +1,5 @@
 // Free Supabase projects can pause after seven days of low database activity.
-// This runs every six hours from GitHub Actions. Keep-alive reduces the risk
+// A systemd timer runs the public probes every six hours. Keep-alive reduces the risk
 // of inactivity pausing but does not guarantee a free-plan exemption.
 //
 // Two kinds of check, because they fail for different reasons:
@@ -75,7 +75,7 @@ async function pingHttp(target) {
       signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
       ...(databaseProbe ? { cache: 'no-store', credentials: 'omit' } : {}),
       headers: {
-        'user-agent': 'supabase-keep-alive (github actions)',
+        'user-agent': 'supabase-keep-alive',
         ...headers,
         ...(databaseProbe ? { accept: 'application/json' } : {}),
       },
@@ -112,11 +112,7 @@ async function pingHttp(target) {
       return;
     }
 
-    // The body is where a Supabase gateway explains itself, and that
-    // explanation is the difference between "our code said no" and "the
-    // project is restricted and the request never reached it".
-    const detail = (await response.text().catch(() => '')).trim().slice(0, 200);
-    fail(`${url}: ${response.status} ${response.statusText}${detail ? ` | ${detail}` : ''}`);
+    fail(`${url}: HTTP ${response.status}`);
   } catch (error) {
     fail(`${url}: ${error.message}`);
   }
@@ -165,13 +161,14 @@ async function pingPostgres({ name, env }) {
   }
 }
 
-async function keepAlive() {
+async function keepAlive({ publicOnly = false } = {}) {
+  const pgTargets = publicOnly ? [] : PG_TARGETS;
   console.log('🚀 Starting keep-alive pings...');
 
   for (const url of HTTP_TARGETS) await pingHttp(url);
-  for (const target of PG_TARGETS) await pingPostgres(target);
+  for (const target of pgTargets) await pingPostgres(target);
 
-  const total = HTTP_TARGETS.length + PG_TARGETS.length;
+  const total = HTTP_TARGETS.length + pgTargets.length;
 
   if (failures.length === 0) {
     console.log(`🏁 All ${total} targets answered.`);
@@ -181,12 +178,10 @@ async function keepAlive() {
   console.log(`\n🔥 ${failures.length} of ${total} targets failed:`);
   for (const failure of failures) console.log(`   ${failure}`);
 
-  // Exiting non-zero is the whole alerting system: GitHub mails the owner
-  // when a scheduled workflow fails. A console line nobody reads is how a
-  // restricted FaxGo went unnoticed until Supabase sent a pause warning.
+  // Both systemd and manual workflow runs rely on the exit status.
   process.exitCode = 1;
 }
 
-if (require.main === module) keepAlive();
+if (require.main === module) keepAlive({ publicOnly: process.argv.includes('--public-only') });
 
 module.exports = { HTTP_TARGETS, PG_TARGETS, pingHttp, keepAlive };

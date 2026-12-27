@@ -1,10 +1,19 @@
 # Supabase Keep-Alive
 
-A daily ping across every service that must not fall asleep. A free Supabase
-project is paused after seven days without activity, and a paused project is a
-dead product until somebody notices.
+Ubuntu Desktop runs two scripts every six hours on separate persistent
+systemd timers. `node index.js --public-only` checks the public endpoints,
+including FaxGo's health endpoint. It skips the backup Postgres connection,
+so the desktop doesn't need a database password. `node snapchange.js` checks
+SnapChange's database and Auth settings.
 
-Runs from GitHub Actions once a day, and from a laptop with `node index.js`.
+Both GitHub Actions workflows run only when you start them manually. For
+the full check, including the direct FaxGo Postgres query, open **Actions**,
+choose **Keep Supabase Active**, then click **Run workflow** on `main`.
+For SnapChange alone, choose **SnapChange database and auth**.
+
+Pushing to GitHub won't update the scripts on Ubuntu. After changing a
+target, run `npm ci` and `npm test`, deploy the updated scripts to the
+desktop and check the service logs.
 
 ## Two kinds of check
 
@@ -13,17 +22,14 @@ Runs from GitHub Actions once a day, and from a laptop with `node index.js`.
 | `http` | a plain `GET` | DNS, the Supabase gateway and whatever answers behind it are all up |
 | `pg` | a direct Postgres connection and `select 1` | the database is reachable even when the gateway is not |
 
-The second one is not redundant. On 2026-09-10 every path on the FaxGo project
-answered `402 Payment Required` because the organisation had gone over its
-egress quota. The gateway rejects the request, the database never hears about
-it, and an http-only keep-alive would have let the project pause while
-reporting a problem nobody was reading. The direct connection still went
-through.
+On 2026-09-10, FaxGo's Supabase gateway returned `402 Payment Required`
+for every request after the organisation hit its egress quota. The direct
+Postgres query still worked. That's why the manual workflow checks both
+paths.
 
-Supabase watches the database, not the gateway, so an http target only counts
-against the pause timer if whatever answers it reads the database. The
-`/health` and `/keep-alive` functions do. The plain sites are on the list to
-stay warm, which is a different job.
+A website can return HTTP 200 without touching the database. The FaxGo and
+Muse Edge Functions read the database before they report success. The
+Softery Edge Function also checks search.
 
 Muse uses the public `keep-alive` Edge Function on Supabase project
 `bolucugxixbarmlqqojd`. It checks database access before returning success.
@@ -31,7 +37,7 @@ GitHub Actions needs no Muse API key or database password for this target.
 
 ## Adding a target
 
-HTTP targets are the `HTTP_TARGETS` array in `index.js`:
+Add HTTP endpoints to `HTTP_TARGETS` in `index.js`.
 
 ```javascript
 const HTTP_TARGETS = [
@@ -39,9 +45,8 @@ const HTTP_TARGETS = [
 ];
 ```
 
-Postgres targets are `PG_TARGETS`, and carry the name of an environment
-variable rather than a connection string, so no credential ever lands in this
-repository:
+For Postgres, put the environment variable name in `PG_TARGETS`. Keep the
+connection string out of the repository.
 
 ```javascript
 const PG_TARGETS = [
@@ -49,54 +54,16 @@ const PG_TARGETS = [
 ];
 ```
 
-Set the matching GitHub Actions secret (Settings, Secrets and variables,
-Actions) and pass it through in `.github/workflows/check-websites-health.yml`.
-The connection string is the pooler one from the Supabase dashboard, Connect,
-Session pooler:
+Save the connection string as a GitHub Actions secret with the same name
+and pass it to the script in `.github/workflows/check-websites-health.yml`.
+Use a dedicated role with just enough access to run `select 1`.
 
-```
-postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres
-```
+## Failure handling
 
-A password with punctuation in it has to be percent-encoded.
-
-A missing variable is skipped with a note on a laptop and is a failure in CI,
-because a check that quietly stops running is worse than no check.
-
-## Failure is the alert
-
-The script exits non-zero if any target fails, which turns the scheduled run
-red, which is what makes GitHub mail the owner. Before that it only printed and
-exited clean, so FaxGo sat restricted until Supabase sent a pause warning.
-
-When a target fails the first 200 characters of the response body are printed
-with it. On Supabase that body is the difference between the project's own
-answer and the gateway refusing to pass the request on:
-
-```
-{"ok":true,"service":"faxgo","database":"up"}                    <- the function answered
-{"message":"Service for this project is restricted due to ..."}  <- the gateway did
-```
-
-## The trap worth knowing
-
-**GitHub disables scheduled workflows in a repository that has seen no commits
-for 60 days.** It emails first. If that mail is missed, the cron stops, and
-every project on this list starts its own seven day countdown with nobody
-watching. A manual run from the Actions tab re-enables it.
-
-## Output
-
-```
-🚀 Starting keep-alive pings...
-✅ https://prompt.softery.io: 200 OK
-✅ https://gdfuyaubwqvmdqdlwajv.supabase.co/functions/v1/health: 200 OK
-❌ https://mkvyjuxgzgchcwsvtlhk.supabase.co/functions/v1/health: 402 Payment Required | {"message":"Service for this project is restricted ..."}
-✅ FaxGo postgres: reachable
-
-🔥 1 of 8 targets failed:
-   https://mkvyjuxgzgchcwsvtlhk.supabase.co/functions/v1/health: 402 Payment Required | ...
-```
+If a check fails, the script exits with a nonzero status. The Ubuntu
+monitor checks the timers and the result of each run. For HTTP errors,
+the logs show the status code and omit the response body. The full GitHub
+workflow also fails if `FAXGO_DB_URL` is missing.
 
 ## License
 
@@ -107,33 +74,34 @@ MIT
 `https://radar.softery.io/api/health/supabase` is the only Radar target. It reads
 one row from the currently configured Radar database on every completed probe,
 with no cached health response. It returns HTTP 200 and
-`{"ok":true,"service":"radar","database":"up"}` only after the read succeeds;
-failures return 503 without credentials or database error details.
-The runner rejects redirects, HTML and incorrect JSON fields. No Radar secret
-is required in GitHub Actions. The existing daily schedule remains unchanged.
+`{"ok":true,"service":"radar","database":"up"}` only after the read succeeds.
+Failures return 503 without credentials or database error details.
+The runner rejects redirects, HTML and incorrect JSON fields. You don't
+need a Radar secret.
 
 No legacy Radar project URL was found in the current local or committed target
 list/workflow on October 7, 2026. Do not add the retired `seqsmqthzhvvaxgeyqow`
 or `qrxmuungrbddzjqikcol` project endpoints. The active database is
 `rasdmtkexpgvopqloozx`, reached through the Radar server.
 
-Keep-alive adds database activity; it cannot guarantee that a Free project
-will never be paused or override billing restrictions. See
+Keep-alive adds database activity. Supabase can still pause a Free project
+or restrict access for billing reasons. See
 [Supabase project pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
 
 ## SnapChange
 
 SnapChange queries `public.keep_alive` directly through the Supabase REST API
 on project `yomqhnktzlovtholeqgp`. The table contains one constant row, `id=1`.
-RLS allows anonymous and authenticated callers to read that row; it contains no
+RLS lets anonymous and authenticated callers read that row. It contains no
 customer, project, or account data. The published browser key is passed in the
 `apikey` header. No service key, database password, bearer token, or new GitHub
 secret is used.
 
 A successful check requires HTTP 200 and exactly `[{"id":1}]`. Redirects, empty
 results, HTML and other JSON fail. The request bypasses caches, and the runner
-does not log response bodies for database probes. The existing daily workflow
-reads this target from `index.js`; its schedule is unchanged.
+does not log response bodies for database probes. The separate script,
+`node snapchange.js`, also checks the live app's configuration, Auth health
+and Google sign-in settings.
 
 ## Zombie Night creators
 
@@ -145,5 +113,5 @@ No clicks, referrals, invitations, or purchases are written.
 
 Success requires HTTP 200 and a parsed JSON `null`. Empty or malformed bodies,
 HTML, other JSON values, redirects and error responses fail without printing
-response bodies. No migration or private GitHub secret is required. SnapChange
-and Creators both run on the existing daily schedule at 00:00 UTC.
+response bodies. The scheduled public checks include both Creators and
+SnapChange. Neither needs a migration or a private GitHub secret.

@@ -1,9 +1,6 @@
 name: Keep Supabase Active
 
 on:
-  schedule:
-    # Several database reads per day; avoid the congested top of the hour.
-    - cron: '37 1,7,13,19 * * *'
   workflow_dispatch:
 
 jobs:
@@ -24,8 +21,7 @@ jobs:
 
       - run: npm test
 
-      # A failing step is the alert: GitHub mails the owner when a scheduled
-      # workflow fails. Nothing here swallows an error on purpose.
+      # Manual diagnostics include the direct Postgres probe.
       - run: node index.js
         env:
           FAXGO_DB_URL: ${{ secrets.FAXGO_DB_URL }}

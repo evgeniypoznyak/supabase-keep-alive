@@ -1,7 +1,7 @@
 {
   "name": "supabase-keep-alive",
   "version": "1.0.0",
-  "description": "Daily pings that stop free Supabase projects being paused for inactivity",
+  "description": "Scheduled health checks for Supabase projects and websites",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",

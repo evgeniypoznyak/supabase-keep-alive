@@ -1,8 +1,5 @@
 name: SnapChange database and auth
 on:
-  schedule:
-    # Several database reads per day; avoid the congested top of the hour.
-    - cron: '17 2,8,14,20 * * *'
   workflow_dispatch:
 permissions:
   contents: read
